@@ -41,7 +41,7 @@ Only that chat is answered. User text is never passed to the shell.
 
 | | |
 | --- | --- |
-| `/status` | hostname, load, memory, disk, SoC temp |
+| `/status` | hostname, load, memory, disk, USB, SD, SoC temp |
 | `/net` | IPv4 addresses and default route |
 | `/updates` | pending apt upgrades (cache only, does not install) |
 | `/services` | enabled apps (`apps status`) |
