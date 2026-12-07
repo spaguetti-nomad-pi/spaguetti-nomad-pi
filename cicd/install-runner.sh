@@ -25,13 +25,13 @@ fi
 source "$CICD_DIR/load-env.sh"
 
 if [[ -z $REPO_URL ]]; then
-  echo "Set REPO_URL in cicd/deploy.env (your fork) or add a git remote named origin." >&2
+  echo "Set REPO_URL in cicd/deploy.env (your private copy) or add a git remote named origin." >&2
   exit 1
 fi
 
 if [[ $(_cicd_norm_repo_url "$REPO_URL") == $(_cicd_norm_repo_url "$UPSTREAM_REPO_URL") ]]; then
   echo "Do not register a runner on upstream ($UPSTREAM_REPO_URL)." >&2
-  echo "Fork it, clone YOUR fork, then re-run this script." >&2
+  echo "Set REPO_URL in cicd/deploy.env to YOUR private copy, then re-run this script." >&2
   exit 1
 fi
 

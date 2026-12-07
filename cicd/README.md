@@ -3,7 +3,7 @@
 GitHub never SSHs into your Pi. The Pi runs a small agent (self-hosted runner) that **pulls** jobs. That works on any home Wi-Fi, no public IP.
 
 ```
-you  --push-->  your fork (GitHub)
+you  --push-->  your private copy (GitHub)
                     |
                     | job waiting for a runner labeled "raspi"
                     v
@@ -13,37 +13,59 @@ you  --push-->  your fork (GitHub)
          sync repo to DEPLOY_DIR + apps install/up
 ```
 
-Each person uses **their fork** and **their Pi**. Do not add a runner on the upstream repo ([spaguetti-nomad-pi/spaguetti-nomad-pi](https://github.com/spaguetti-nomad-pi/spaguetti-nomad-pi)).
+Each person deploys from **their own private copy** to **their own Pi**. Do not add a runner on the upstream repo ([spaguetti-nomad-pi/spaguetti-nomad-pi](https://github.com/spaguetti-nomad-pi/spaguetti-nomad-pi)).
 
-The workflow only runs on forks. Defaults work with no edits (`DEPLOY_DIR=$HOME/spaguetti-nomad-pi`).
+The workflow is skipped on upstream and runs on any other copy. Defaults work with no edits (`DEPLOY_DIR=$HOME/spaguetti-nomad-pi`).
 
-## 1. Fork
+## Why private, and not a fork
 
-Fork [spaguetti-nomad-pi/spaguetti-nomad-pi](https://github.com/spaguetti-nomad-pi/spaguetti-nomad-pi).
+A fork of a public repo is public, and GitHub does not let you make it private. A runner on a public repo is a bad idea twice over:
 
-## 2. Enable Actions on your fork
+- **Deploy logs are public.** They show your hostname, your paths, and whatever the apps print while installing.
+- **Anyone can open a pull request.** A pull request can bring its own workflow, and that workflow can ask for your runner. The runner has `sudo` on your Pi.
 
-On **your fork** (not upstream):
+A private repo has neither problem: only you read the logs, only you push. GitHub gives the same advice for self-hosted runners.
 
-1. **Settings → Actions → General** → allow Actions.
-2. Under **Fork pull request workflows**, disable them or require approval. The runner is your computer; you do not want random PRs executing on it.
-3. **Settings → Actions → Runners → New self-hosted runner**.
-4. Choose Linux. Copy the **registration token** (not the commands). You will paste it on the Pi in step 4.
+Keep a public fork only to send pull requests upstream. Never register a runner on it.
+
+## 1. Create your private copy
+
+On GitHub, create a new **private** repo. Leave it empty (no README, no license). Then, on your computer:
+
+```bash
+git clone https://github.com/spaguetti-nomad-pi/spaguetti-nomad-pi.git
+cd spaguetti-nomad-pi
+git remote rename origin upstream
+git remote add origin git@github.com:<you>/<your-private-repo>.git
+git push -u origin main
+```
+
+That push queues the first deploy. It starts when the runner from step 4 comes online.
+
+## 2. Get a registration token
+
+On **your private copy** (not upstream):
+
+1. **Settings → Actions → Runners → New self-hosted runner**.
+2. Choose Linux. Copy the **registration token** (not the commands). You will paste it on the Pi in step 4.
 
 ## 3. `cicd/deploy.env` (on the Pi)
 
-This file stays on the Pi (gitignored). GitHub never reads it. It only tells the runner **where** to put the repo on disk.
+This file stays on the Pi (gitignored). GitHub never reads it. It tells the runner **which repo** to listen to and **where** to put the code on disk.
+
+SSH into the Pi. The clone that `setup.sh` made is enough; the Pi never needs credentials for your private repo.
 
 ```bash
+cd ~/spaguetti-nomad-pi
 cp cicd/deploy.env.example cicd/deploy.env
 ```
 
-Leave it as-is unless you want another directory:
+Set `REPO_URL` to your private copy:
 
 ```bash
 # cicd/deploy.env
 DEPLOY_DIR=$HOME/spaguetti-nomad-pi
-# REPO_URL=                    # empty = git remote origin (your fork)
+REPO_URL=https://github.com/<you>/<your-private-repo>
 RUNNER_LABEL=raspi             # must match .github/workflows/deploy.yml
 ```
 
@@ -51,23 +73,19 @@ Do not put SSH host, user, or passwords here. The Pi already has the code; the r
 
 ## 4. Register the runner (once, on the Pi)
 
-SSH into the Pi, clone **your fork**, then install:
-
 ```bash
-git clone git@github.com:<you>/spaguetti-nomad-pi.git ~/spaguetti-nomad-pi
-cd ~/spaguetti-nomad-pi
-git remote add upstream git@github.com:spaguetti-nomad-pi/spaguetti-nomad-pi.git
-
 ./cicd/install-runner.sh <token>
 ```
 
-The script refuses to run if `origin` is the upstream repo.
+The script refuses to run if `REPO_URL` is the upstream repo.
 
 In GitHub, **Settings → Actions → Runners**, the runner should show **Idle**.
 
 ## 5. Deploy
 
-Push to `main` on **your fork** (or **Actions → Deploy → Run workflow**). The Pi must be on and online.
+Push to `main` on **your private copy** (or **Actions → Deploy → Run workflow**). The Pi must be on and online.
+
+The deploy **mirrors** the repo into `DEPLOY_DIR`. Anything in that folder that is not in the repo is deleted, hand edits included. Only the gitignored `.env` files are kept. Do not leave notes or local changes there.
 
 Pull new code from upstream:
 
@@ -76,3 +94,16 @@ git fetch upstream
 git merge upstream/main
 git push origin main
 ```
+
+## Moving the runner to another repo
+
+A runner belongs to one repo. To point the Pi at a different one, unregister it first:
+
+```bash
+cd ~/actions-runner
+sudo ./svc.sh stop
+sudo ./svc.sh uninstall
+./config.sh remove --token <removal-token>
+```
+
+The removal token is on the old repo: **Settings → Actions → Runners →** the runner **→ Remove**. Then change `REPO_URL` and repeat steps 2 to 4.

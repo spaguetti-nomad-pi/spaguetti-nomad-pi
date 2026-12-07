@@ -2,7 +2,7 @@
 
 A Raspberry Pi 5 you take from network to network. It self-hosts. It has no public IP. If the internal NVMe dies, you buy another, flash Lite, clone this repo, unlock the data disk, and start the apps. **Photos and files do not live on the NVMe.**
 
-Upstream: [spaguetti-nomad-pi/spaguetti-nomad-pi](https://github.com/spaguetti-nomad-pi/spaguetti-nomad-pi). Everyone **forks**. The self-hosted runner and the Pi belong to the fork, never to upstream.
+Upstream: [spaguetti-nomad-pi/spaguetti-nomad-pi](https://github.com/spaguetti-nomad-pi/spaguetti-nomad-pi). Everyone deploys from **their own private copy**. The self-hosted runner and the Pi belong to that copy, never to upstream.
 
 **OS:** Raspberry Pi OS Lite 64-bit on NVMe.
 
@@ -181,15 +181,15 @@ That is `git clone` of public `main` (if needed) + `apps/install.sh` + `apps up`
 
 Same thing from an existing clone: `sudo ./setup.sh`.
 
-Later updates: git on the fork + the runner, or `git pull` on the Pi and `sudo apps up`.
+Later updates: git on your private copy + the runner, or `git pull` on the Pi and `sudo apps up`.
 
 ---
 
 ## Deploy: the Pi pulls (today)
 
-GitHub never SSHs in. A self-hosted runner on **your fork** pulls jobs, rsyncs the tree (skipping personal `.env` files), then `apps up`.
+GitHub never SSHs in. A self-hosted runner on **your private copy** pulls jobs, rsyncs the tree (skipping personal `.env` files), then `apps up`.
 
-Do not register a runner on the public upstream.
+Do not register a runner on the public upstream, or on a public fork: deploy logs would be public, and strangers could send work to your Pi.
 
 [cicd/README.md](cicd/README.md).
 
@@ -212,7 +212,7 @@ The NVMe holds tokens in `/etc` because the machine has to boot. Those are annoy
 
 ## Build order
 
-**Done:** Lite on NVMe, SSH keys, wifi-fallback (boot grace), Telegram, `apps` catalog, `setup.sh`, fork deploy, Tailscale on Pi + laptop + phone, USB B formatted (LUKS / `/backup`).
+**Done:** Lite on NVMe, SSH keys, wifi-fallback (boot grace), Telegram, `apps` catalog, `setup.sh`, runner deploy, Tailscale on Pi + laptop + phone, USB B formatted (LUKS / `/backup`).
 
 **Next:**
 
@@ -237,4 +237,4 @@ AdGuard, Home Assistant, and opening 443 to the world are out of scope until the
 | [apps/wifi-fallback/README.md](apps/wifi-fallback/README.md) | Offline AP + portal |
 | [apps/telegram/README.md](apps/telegram/README.md) | Bot |
 | [apps/tailscale/README.md](apps/tailscale/README.md) | Mesh overlay |
-| [cicd/README.md](cicd/README.md) | Runner on your fork |
+| [cicd/README.md](cicd/README.md) | Runner on your private copy |
