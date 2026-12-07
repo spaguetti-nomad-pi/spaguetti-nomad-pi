@@ -31,7 +31,7 @@ journalctl -u telegram -f
 
 Send `/start` again. The log prints `set TELEGRAM_CHAT_ID=<id> then restart`. Put that id in `/etc/telegram/telegram.env` and `sudo systemctl restart telegram`.
 
-Only that chat is answered. User text is never passed to the shell.
+Only that chat is answered. User text is never passed to the shell. Both are held by tests: [tests/README.md](../../tests/README.md).
 
 ## Commands
 

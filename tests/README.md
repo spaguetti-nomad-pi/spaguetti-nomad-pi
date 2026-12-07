@@ -36,6 +36,7 @@ uv run python -m unittest
 | --- | --- |
 | `__init__.py` | Makes each `apps/<name>/src` importable, so a test can `import bot`. |
 | `test_repo.py` | The shape the Pi relies on: scripts parse and are executable, every bot command has a valid name and a description, every app has an `app.conf` that is safe to source as root. |
+| `test_bot.py` | The Telegram bot: only the owner's chat is answered, a message can only pick a script by name and nothing of its text reaches a process, scripts outside the folder are refused, and a failed poll or reply never stops the bot. |
 | `wifi_sim.py` | A fake NetworkManager with a fake clock. It runs the real wifi-fallback loop through hours of outages in milliseconds. |
 | `test_wifi_fallback_scenarios.py` | Whole situations on that simulator: a deploy, an outage past the router, a power cut, a new place, a wrong password. A WiFi link that is up is never torn down, and the AP is never a dead end. |
 | `test_wifi_fallback.py` | The small pieces: reading `nmcli` output, which saved networks are in range, mode changes, and the exact commands that reach the system. |

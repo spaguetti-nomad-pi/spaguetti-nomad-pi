@@ -11,7 +11,6 @@ import socket
 import subprocess
 import sys
 import time
-import urllib.error
 import urllib.request
 from pathlib import Path
 from typing import Any
@@ -46,9 +45,11 @@ def api(token: str, method: str, payload: dict[str, Any], timeout: int = 60) -> 
     req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         body = json.loads(resp.read().decode())
+    if not isinstance(body, dict):
+        raise RuntimeError("unexpected answer from Telegram")
     if not body.get("ok"):
         raise RuntimeError(body.get("description", body))
-    return body["result"]
+    return body.get("result")
 
 
 def send(token: str, chat_id: int, text: str) -> None:
@@ -105,6 +106,7 @@ def run_script(path: Path) -> str:
             [str(real)],
             capture_output=True,
             text=True,
+            errors="replace",
             timeout=TIMEOUT,
             check=False,
         )
@@ -148,13 +150,20 @@ def handle(token: str, owner: str, cmds: dict[str, Path], msg: dict[str, Any]) -
     send(token, chat_id, run_script(path))
 
 
+def describe(exc: BaseException, token: str) -> str:
+    """An error as one log line. Some messages quote the URL, and the URL carries the token."""
+    text = f"{type(exc).__name__}: {exc}"
+    return text.replace(token, "<token>") if token else text
+
+
 def loop(token: str, owner: str, cmds: dict[str, Path]) -> None:
     offset = 0
     while not STOP:
+        # Nothing that goes wrong with one poll or one message may stop the bot.
         try:
             updates = api(token, "getUpdates", {"offset": offset, "timeout": 50}, timeout=60)
-        except (urllib.error.URLError, TimeoutError, RuntimeError) as exc:
-            log.warning("poll: %s", exc)
+        except Exception as exc:
+            log.warning("poll: %s", describe(exc, token))
             time.sleep(3)
             continue
         if not isinstance(updates, list):
@@ -165,7 +174,10 @@ def loop(token: str, owner: str, cmds: dict[str, Path]) -> None:
             offset = int(upd.get("update_id", offset)) + 1
             msg = upd.get("message") or upd.get("edited_message")
             if isinstance(msg, dict):
-                handle(token, owner, cmds, msg)
+                try:
+                    handle(token, owner, cmds, msg)
+                except Exception as exc:
+                    log.error("could not answer: %s", describe(exc, token))
 
 
 def main() -> None:
