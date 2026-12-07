@@ -501,19 +501,24 @@ class PortalHandler(BaseHTTPRequestHandler):
         if parsed.path != "/api/connect":
             self._json(404, {"error": "not found"})
             return
-        length = int(self.headers.get("Content-Length", "0") or 0)
-        raw = self.rfile.read(min(length, 8192)).decode("utf-8", errors="replace")
+        try:
+            length = int(self.headers.get("Content-Length", "0") or 0)
+        except ValueError:
+            length = 0
+        raw = self.rfile.read(max(0, min(length, 8192))).decode("utf-8", errors="replace")
         ctype = self.headers.get("Content-Type", "")
         ssid = ""
         password = ""
         if "application/json" in ctype:
             try:
                 data = json.loads(raw or "{}")
-            except json.JSONDecodeError:
+            except (ValueError, RecursionError):
+                data = None
+            if not isinstance(data, dict):
                 self._json(400, {"error": "JSON inválido"})
                 return
-            ssid = str(data.get("ssid", "")).strip()
-            password = str(data.get("password", ""))
+            ssid = str(data.get("ssid") or "").strip()
+            password = str(data.get("password") or "")
         else:
             fields = parse_qs(raw, keep_blank_values=True)
             ssid = (fields.get("ssid") or [""])[0].strip()

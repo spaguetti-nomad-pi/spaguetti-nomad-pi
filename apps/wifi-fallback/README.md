@@ -38,6 +38,8 @@ Live config is `/etc/wifi-fallback/wifi-fallback.env` (not overwritten on `apps 
 
 ## Test
 
+The decisions are covered by automated tests that play these situations, and worse ones, against a simulated NetworkManager: [tests/README.md](../../tests/README.md). What only a real radio can show is checked by hand:
+
 1. With Ethernet: the AP must not appear.
 2. Unplug Ethernet and forget/disable known WiFi: after the grace, `{hostname}-setup` appears.
 3. Submit a network in the portal and SSH on the LAN again.
