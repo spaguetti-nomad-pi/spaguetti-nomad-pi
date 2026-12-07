@@ -30,6 +30,11 @@ CAPTIVE_PATHS = {
     "/redirect",
 }
 
+# Longest wait between looks for a saved WiFi that had to drop the AP.
+AP_RETRY_MAX = 1800
+# Seconds after a portal request during which the AP is left alone.
+PORTAL_BUSY = 120
+
 log = logging.getLogger("wifi-fallback")
 
 
@@ -53,6 +58,7 @@ class Config:
     offline_grace = int(env("OFFLINE_GRACE", "45"))
     boot_grace = int(env("BOOT_GRACE", "120"))
     connect_timeout = int(env("CONNECT_TIMEOUT", "30"))
+    ap_retry = int(env("AP_RETRY", "180"))
 
     @classmethod
     def cidr(cls) -> str:
@@ -113,6 +119,7 @@ class State:
         self.networks: list[dict[str, Any]] = []
         self.connect_req: dict[str, str] | None = None
         self.rescan_req = False
+        self.portal_seen = 0.0
         self.stop = threading.Event()
 
     def snapshot(self) -> dict[str, Any]:
@@ -127,10 +134,12 @@ class State:
 
     def set_mode(self, mode: str, error: str = "") -> None:
         with self.lock:
+            changed = mode != self.mode or bool(error and error != self.error)
             self.mode = mode
             if error or mode != "connecting":
                 self.error = error
-            log.info("mode=%s%s", mode, f" error={error}" if error else "")
+            if changed:
+                log.info("mode=%s%s", mode, f" error={error}" if error else "")
 
     def take_connect(self) -> dict[str, str] | None:
         with self.lock:
@@ -235,12 +244,26 @@ class NM:
         return names
 
     @staticmethod
-    def activate_saved_wifi() -> None:
+    def profile_ssid(name: str) -> tuple[str, bool]:
+        """SSID of a saved profile, and whether it is a hidden network."""
+        result = nmcli(
+            "-e", "no", "-g", "802-11-wireless.ssid,802-11-wireless.hidden", "connection", "show", name
+        )
+        lines = result.stdout.splitlines()
+        ssid = lines[0].strip() if lines else ""
+        hidden = len(lines) > 1 and lines[1].strip() == "yes"
+        return ssid, hidden
+
+    @staticmethod
+    def saved_in_range(networks: list[dict[str, Any]]) -> list[str]:
+        """Saved profiles worth trying: their SSID is in the scan, or they are hidden."""
+        visible = {net["ssid"] for net in networks}
+        names: list[str] = []
         for name in NM.wifi_client_profiles():
-            log.info("trying saved WiFi %s", name)
-            nmcli("--wait", "25", "connection", "up", name, timeout=35)
-            if NM.has_upstream() or NM.wifi_client_active():
-                return
+            ssid, hidden = NM.profile_ssid(name)
+            if hidden or (ssid and ssid in visible):
+                names.append(name)
+        return names
 
     @staticmethod
     def scan(rescan: bool = True) -> list[dict[str, Any]]:
@@ -455,6 +478,7 @@ class PortalHandler(BaseHTTPRequestHandler):
         self._send(302, b"", "text/plain", {"Location": location})
 
     def do_GET(self) -> None:
+        STATE.portal_seen = time.time()
         parsed = urlparse(self.path)
         path = parsed.path
         if path in CAPTIVE_PATHS or path == "/":
@@ -473,6 +497,7 @@ class PortalHandler(BaseHTTPRequestHandler):
         self._static(path)
 
     def do_POST(self) -> None:
+        STATE.portal_seen = time.time()
         parsed = urlparse(self.path)
         if parsed.path != "/api/connect":
             self._json(404, {"error": "not found"})
@@ -576,8 +601,44 @@ def refresh_scan(rescan: bool) -> None:
     log.info("scan found %d networks", len(networks))
 
 
-def raise_ap(portal: Portal) -> None:
-    log.info("starting AP %s", Config.ssid)
+def scan_networks() -> list[dict[str, Any]]:
+    try:
+        return NM.scan(rescan=True)
+    except (subprocess.TimeoutExpired, OSError) as exc:
+        log.warning("scan failed: %s", exc)
+        return []
+
+
+def connect_saved_wifi() -> bool:
+    """Join a saved WiFi that is in range. A link that is already up is left alone."""
+    if NM.wifi_client_active():
+        return True
+    networks = scan_networks()
+    if not networks:
+        time.sleep(3)
+        networks = scan_networks()
+    with STATE.lock:
+        STATE.networks = networks
+    names = NM.saved_in_range(networks)
+    if not names:
+        log.info("no saved WiFi in range (%d networks visible)", len(networks))
+        return False
+    for name in names:
+        if NM.wifi_client_active():
+            return True
+        log.info("trying saved WiFi %s", name)
+        try:
+            nmcli("--wait", "25", "connection", "up", name, timeout=35)
+        except subprocess.TimeoutExpired:
+            log.warning("timed out joining %s", name)
+        if NM.wifi_client_active():
+            return True
+    log.info("could not join any saved WiFi in range")
+    return False
+
+
+def raise_ap(portal: Portal, reason: str) -> None:
+    log.info("starting AP %s: %s", Config.ssid, reason)
     NM.start_ap()
     if not NM.wait_ap_ip():
         raise RuntimeError(f"{Config.address} did not appear on {Config.iface}")
@@ -590,6 +651,29 @@ def lower_ap(portal: Portal) -> None:
     portal.stop()
     Firewall.clear()
     NM.stop_ap()
+
+
+def retry_saved_wifi(portal: Portal) -> bool:
+    """With the AP up, go back to a saved WiFi if one has returned.
+
+    Returns True when the AP had to be dropped to look and nothing could be joined,
+    so the caller can space out the next look.
+    """
+    networks = scan_networks()
+    if networks:
+        with STATE.lock:
+            STATE.networks = networks
+        if not NM.saved_in_range(networks):
+            return False
+        log.info("a saved WiFi is in range, leaving the AP")
+    else:
+        log.info("cannot scan with the AP up, dropping it for a moment to look for saved WiFi")
+    lower_ap(portal)
+    time.sleep(2)
+    if connect_saved_wifi():
+        return False
+    raise_ap(portal, "no saved WiFi could be joined")
+    return True
 
 
 def idle(seconds: float) -> None:
@@ -624,7 +708,7 @@ def try_user_connect(portal: Portal, ssid: str, password: str) -> None:
         if lowered or not NM.ap_active():
             try:
                 refresh_scan(rescan=True)
-                raise_ap(portal)
+                raise_ap(portal, f"could not join {ssid}")
             except Exception as ap_exc:
                 log.error("failed to restore AP: %s", ap_exc)
                 STATE.set_mode("offline", str(ap_exc))
@@ -637,24 +721,34 @@ def loop() -> None:
     NM.wait_ready()
     portal = Portal()
     offline_since: float | None = None
+    ap_retry_at: float | None = None
+    ap_retry_wait = Config.ap_retry
+    stalled = False
     started = time.time()
     saved = NM.wifi_client_profiles()
     if saved:
         log.info("saved WiFi: %s", ", ".join(saved))
-        NM.activate_saved_wifi()
+        if not NM.has_upstream():
+            connect_saved_wifi()
     else:
         try:
             refresh_scan(rescan=True)
         except Exception as exc:
             log.warning("initial scan failed: %s", exc)
 
-    log.info("watching connectivity (grace %ss, boot %ss)", Config.offline_grace, Config.boot_grace)
+    log.info(
+        "watching connectivity (grace %ss, boot %ss, AP retry %ss)",
+        Config.offline_grace,
+        Config.boot_grace,
+        Config.ap_retry,
+    )
 
     while not STATE.stop.is_set():
         req = STATE.take_connect()
         if req:
             try_user_connect(portal, req["ssid"], req["password"])
             offline_since = None
+            ap_retry_at = None
             saved = NM.wifi_client_profiles()
             continue
 
@@ -664,16 +758,18 @@ def loop() -> None:
                 if not STATE.snapshot()["networks"]:
                     lower_ap(portal)
                     refresh_scan(rescan=True)
-                    raise_ap(portal)
+                    raise_ap(portal, "back after a rescan")
             except Exception as exc:
                 log.warning("rescan failed: %s", exc)
                 try:
-                    raise_ap(portal)
+                    raise_ap(portal, "back after a failed rescan")
                 except Exception:
                     pass
 
         if NM.has_upstream():
             offline_since = None
+            ap_retry_at = None
+            stalled = False
             if NM.ap_active() or portal.httpd:
                 log.info("upstream is up, tearing down AP")
                 lower_ap(portal)
@@ -681,12 +777,20 @@ def loop() -> None:
             idle(Config.check_interval)
             continue
 
-        booting = saved and (time.time() - started) < Config.boot_grace
-        if booting and NM.wifi_client_active():
+        if NM.wifi_client_active():
+            # Associated (or associating) without internet: the outage is past the
+            # router, or pings are blocked. NetworkManager owns this link; bouncing
+            # it fixes nothing and can leave the Pi stranded on the AP.
+            if not stalled:
+                log.info("WiFi is up without internet, leaving the link alone")
+                stalled = True
+            offline_since = None
             STATE.set_mode("offline")
             idle(Config.check_interval)
             continue
+        stalled = False
 
+        booting = saved and (time.time() - started) < Config.boot_grace
         if offline_since is None:
             offline_since = time.time()
         grace = Config.boot_grace if booting else Config.offline_grace
@@ -697,20 +801,40 @@ def loop() -> None:
             continue
 
         if not NM.ap_active():
+            ap_retry_at = None
             try:
-                if saved:
-                    NM.activate_saved_wifi()
-                    if NM.has_upstream() or NM.wifi_client_active():
-                        offline_since = None
-                        continue
+                if saved and connect_saved_wifi():
+                    offline_since = None
+                    continue
                 if not STATE.snapshot()["networks"]:
                     refresh_scan(rescan=True)
-                raise_ap(portal)
+                raise_ap(portal, f"offline for {int(waited)}s, no saved WiFi to join")
             except Exception as exc:
                 log.error("could not start AP: %s", exc)
                 STATE.set_mode("offline", str(exc))
-        elif STATE.snapshot()["state"] != "connecting":
-            STATE.set_mode("ap")
+        else:
+            if STATE.snapshot()["state"] != "connecting":
+                STATE.set_mode("ap")
+            now = time.time()
+            if ap_retry_at is None:
+                ap_retry_wait = Config.ap_retry
+                ap_retry_at = now + ap_retry_wait
+            elif (
+                saved
+                and Config.ap_retry > 0
+                and now >= ap_retry_at
+                and now - STATE.portal_seen >= PORTAL_BUSY
+            ):
+                # The AP is not a one-way door: a router that was slow to boot, or a
+                # power cut, looks the same as a new place for the first minutes.
+                try:
+                    dropped = retry_saved_wifi(portal)
+                except Exception as exc:
+                    log.error("saved WiFi retry failed: %s", exc)
+                    dropped = True
+                ap_retry_wait = min(ap_retry_wait * 2, AP_RETRY_MAX) if dropped else Config.ap_retry
+                ap_retry_at = time.time() + ap_retry_wait
+                continue
 
         idle(Config.check_interval)
 
@@ -735,6 +859,7 @@ def main() -> None:
     Config.offline_grace = int(env("OFFLINE_GRACE", str(Config.offline_grace)))
     Config.boot_grace = int(env("BOOT_GRACE", str(Config.boot_grace)))
     Config.connect_timeout = int(env("CONNECT_TIMEOUT", str(Config.connect_timeout)))
+    Config.ap_retry = int(env("AP_RETRY", str(Config.ap_retry)))
 
     def handle_stop(_signum: int, _frame: Any) -> None:
         STATE.stop.set()

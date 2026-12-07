@@ -79,7 +79,7 @@ If there is no internet for ~45s (~120s after boot when a saved Wi‑Fi profile 
 | Password | `raspi-setup` |
 | Portal | `http://10.42.0.1` |
 
-You join from the phone, pick the venue network, the AP goes down, NetworkManager **keeps** that profile (`autoconnect`). Next boot it should come back online without the portal — unless the radio is stolen by the AP too early; that race is why boot grace exists.
+You join from the phone, pick the venue network, the AP goes down, NetworkManager **keeps** that profile (`autoconnect`). Next boot it should come back online without the portal — unless the radio is stolen by the AP too early; that race is why boot grace exists. If the AP wins anyway, it keeps looking for the saved network and steps aside when it shows up.
 
 This AP is how you **teach the Pi a Wi‑Fi**. It is not how you serve photos to the rest of the apartment.
 
