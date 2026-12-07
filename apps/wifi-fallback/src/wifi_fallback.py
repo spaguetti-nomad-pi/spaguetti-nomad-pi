@@ -246,9 +246,7 @@ class NM:
     @staticmethod
     def profile_ssid(name: str) -> tuple[str, bool]:
         """SSID of a saved profile, and whether it is a hidden network."""
-        result = nmcli(
-            "-e", "no", "-g", "802-11-wireless.ssid,802-11-wireless.hidden", "connection", "show", name
-        )
+        result = nmcli("-e", "no", "-g", "802-11-wireless.ssid,802-11-wireless.hidden", "connection", "show", name)
         lines = result.stdout.splitlines()
         ssid = lines[0].strip() if lines else ""
         hidden = len(lines) > 1 and lines[1].strip() == "yes"
@@ -406,7 +404,8 @@ class NM:
 
     @staticmethod
     def connect_wifi(name: str) -> None:
-        result = nmcli("--wait", str(Config.connect_timeout), "connection", "up", name, timeout=Config.connect_timeout + 10)
+        wait = Config.connect_timeout
+        result = nmcli("--wait", str(wait), "connection", "up", name, timeout=wait + 10)
         if result.returncode != 0:
             raise RuntimeError(result.stderr.strip() or "failed to connect")
 
@@ -819,12 +818,7 @@ def loop() -> None:
             if ap_retry_at is None:
                 ap_retry_wait = Config.ap_retry
                 ap_retry_at = now + ap_retry_wait
-            elif (
-                saved
-                and Config.ap_retry > 0
-                and now >= ap_retry_at
-                and now - STATE.portal_seen >= PORTAL_BUSY
-            ):
+            elif saved and Config.ap_retry > 0 and now >= ap_retry_at and now - STATE.portal_seen >= PORTAL_BUSY:
                 # The AP is not a one-way door: a router that was slow to boot, or a
                 # power cut, looks the same as a new place for the first minutes.
                 try:

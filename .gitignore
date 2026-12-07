@@ -5,3 +5,10 @@ apps/wifi-fallback/wifi-fallback.env
 cicd/deploy.env
 apps/telegram/telegram.env
 ignore-*.md
+
+# Development tools (see tests/README.md)
+.venv/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/

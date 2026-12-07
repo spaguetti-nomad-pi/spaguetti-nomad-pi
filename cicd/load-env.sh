@@ -1,4 +1,5 @@
-# Load cicd/deploy.env from the Pi-local copy, then the repo copy.
+# shellcheck shell=bash
+# Sourced, not run. Load cicd/deploy.env from the Pi-local copy, then the repo copy.
 
 CICD_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 REPO_ROOT=$(cd "$CICD_DIR/.." && pwd)

@@ -1,0 +1,36 @@
+# Development tools only. Nothing here is installed on the Pi: the apps use the Python standard
+# library, and the tests run there with plain `python3 -m unittest`. See tests/README.md.
+
+[project]
+name = "spaguetti-nomad-pi"
+version = "0.0.0"
+description = "A Raspberry Pi you take from network to network"
+requires-python = ">=3.13"  # what Raspberry Pi OS (trixie) ships
+dependencies = []
+
+[dependency-groups]
+dev = ["ruff==0.17.6", "mypy==2.4.1", "coverage==7.18.0", "shellcheck-py==0.11.0.1"]
+
+[tool.uv]
+package = false  # run from the checkout, never installed
+default-groups = ["dev"]
+
+[tool.ruff]
+line-length = 120
+target-version = "py313"
+
+[tool.ruff.lint]
+# E/W: style. F: real errors (undefined names, unused imports). I: import order.
+# B: common traps (mutable defaults, swallowed exceptions). UP: outdated syntax.
+select = ["E", "W", "F", "I", "B", "UP"]
+
+[tool.mypy]
+python_version = "3.13"
+strict = true
+# Each app keeps its code in its own `src/`; the tests import it from there.
+mypy_path = ["apps/telegram/src", "apps/wifi-fallback/src"]
+files = ["apps/telegram/src", "apps/wifi-fallback/src", "tests"]
+
+[tool.coverage.run]
+branch = true
+source = ["apps/telegram/src", "apps/wifi-fallback/src"]

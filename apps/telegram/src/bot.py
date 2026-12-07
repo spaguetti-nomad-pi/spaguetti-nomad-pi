@@ -14,6 +14,7 @@ import time
 import urllib.error
 import urllib.request
 from pathlib import Path
+from typing import Any
 
 log = logging.getLogger("telegram")
 API = "https://api.telegram.org/bot{token}/{method}"
@@ -39,7 +40,7 @@ def load_env_file(path: Path) -> None:
         os.environ.setdefault(key.strip(), value.strip())
 
 
-def api(token: str, method: str, payload: dict, timeout: int = 60) -> object:
+def api(token: str, method: str, payload: dict[str, Any], timeout: int = 60) -> object:
     url = API.format(token=token, method=method)
     data = json.dumps(payload).encode()
     req = urllib.request.Request(url, data=data, headers={"Content-Type": "application/json"})
@@ -122,7 +123,7 @@ def command_name(text: str) -> str:
     return raw.split("@", 1)[0].lower()
 
 
-def handle(token: str, owner: str, cmds: dict[str, Path], msg: dict) -> None:
+def handle(token: str, owner: str, cmds: dict[str, Path], msg: dict[str, Any]) -> None:
     chat = msg.get("chat") or {}
     chat_id = chat.get("id")
     if chat_id is None:

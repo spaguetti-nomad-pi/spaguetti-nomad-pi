@@ -238,3 +238,4 @@ AdGuard, Home Assistant, and opening 443 to the world are out of scope until the
 | [apps/telegram/README.md](apps/telegram/README.md) | Bot |
 | [apps/tailscale/README.md](apps/tailscale/README.md) | Mesh overlay |
 | [cicd/README.md](cicd/README.md) | Runner on your private copy |
+| [tests/README.md](tests/README.md) | Tests and linters, and how to run them |

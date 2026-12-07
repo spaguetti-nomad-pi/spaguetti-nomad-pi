@@ -1,0 +1,44 @@
+# Tests
+
+Every push to `main` and every pull request runs these checks on a GitHub-hosted runner ([workflow](../.github/workflows/tests.yml)). A pull request never runs on anyone's Pi.
+
+| Check | What it looks at |
+| --- | --- |
+| `unittest` | The tests in this folder. Standard library only. |
+| `ruff` | Python lint and formatting. |
+| `mypy` | Python types, strict. |
+| `shellcheck` | Every `*.sh` in the repo. |
+
+## Run them
+
+The tests need nothing but Python 3.13 or newer, so they also run on the Pi:
+
+```bash
+python3 -m unittest
+```
+
+The linters are development tools, pinned in `uv.lock`. With [uv](https://docs.astral.sh/uv/) installed, from the repo root:
+
+```bash
+uv sync
+uv run ruff check .
+uv run ruff format --check .
+uv run mypy
+git ls-files -z '*.sh' | xargs -0 uv run shellcheck
+uv run python -m unittest
+```
+
+`uv run ruff format .` fixes the formatting for you. None of these tools is installed on the Pi.
+
+## What is here
+
+| | |
+| --- | --- |
+| `__init__.py` | Makes each `apps/<name>/src` importable, so a test can `import bot`. |
+| `test_repo.py` | The shape the Pi relies on: scripts parse and are executable, every bot command has a valid name and a description, every app has an `app.conf` that is safe to source as root. |
+
+## Writing one
+
+- `unittest` only. A test that needs a package from PyPI cannot run on the Pi.
+- Never touch the real machine: no `nmcli`, no `systemctl`, no network. Fake the command or the function instead.
+- The repo is public. Networks, hosts and users in a test are made up (`HomeWiFi`, `raspberrypi`).

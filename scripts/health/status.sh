@@ -27,7 +27,7 @@ disk_state() {
   local rec type fstype mount
   while IFS= read -r rec; do
     eval "$rec"
-    type=$TYPE fstype=${FSTYPE:-} mount=${MOUNTPOINT:-}
+    type=${TYPE:-} fstype=${FSTYPE:-} mount=${MOUNTPOINT:-}
     [[ $fstype == crypto_LUKS ]] && locked=1
     [[ -n $mount ]] && mp=$mount
   done < <(lsblk -n -P -o TYPE,FSTYPE,MOUNTPOINT "/dev/$1")
