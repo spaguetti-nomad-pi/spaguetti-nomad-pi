@@ -44,7 +44,7 @@ Only that chat is answered. User text is never passed to the shell.
 | `/status` | hostname, load, memory, disks, wifi, net, clock, power, temp |
 | `/net` | IPv4 addresses and default route |
 | `/updates` | pending apt upgrades (cache only, does not install) |
-| `/services` | enabled apps (`apps status`) |
+| `/services` | enabled apps (`apps status`), then other services installed on the Pi |
 
 **security**
 

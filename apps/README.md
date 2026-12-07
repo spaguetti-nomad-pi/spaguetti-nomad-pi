@@ -22,7 +22,7 @@ sudo apps logs wifi-fallback
 
 `up`/`down` without a name apply to every enabled app. If `NEEDS_VAULT=1` and `/vault` is not mounted, `up` fails closed.
 
-Telegram `/services` is `apps status`. Deploy is rsync + `apps/install.sh` + `apps up`.
+Telegram `/services` is `apps status`, plus whatever else was installed on the Pi. Deploy is rsync + `apps/install.sh` + `apps up`.
 
 `uninstall.sh` inside an app removes `/opt` **and** `/etc/<app>` (token, AP password). To reinstall without losing that, stop the units and delete `/opt` only.
 

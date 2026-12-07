@@ -147,7 +147,7 @@ sudo apps down
 sudo apps logs wifi-fallback
 ```
 
-Telegram `/services` is `apps status`. Deploy is rsync + `apps/install.sh` + `apps up`.
+Telegram `/services` is `apps status`, plus whatever else was installed on the Pi. Deploy is rsync + `apps/install.sh` + `apps up`.
 
 Full convention: [apps/README.md](apps/README.md).
 
