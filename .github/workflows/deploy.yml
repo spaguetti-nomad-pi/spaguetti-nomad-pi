@@ -17,7 +17,23 @@ jobs:
     # Upstream is shared and public: it has no runner and no Pi. Your own copy does.
     if: github.repository != 'spaguetti-nomad-pi/spaguetti-nomad-pi'
     runs-on: [self-hosted, raspi]
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
+      # A private repo on a free plan cannot protect a branch, so the brake is here: a commit
+      # pushed straight to main is not deployed. A run started by hand skips the check.
+      - name: Only what came in through a merged pull request
+        if: github.event_name == 'push'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PULLS_URL: ${{ github.api_url }}/repos/${{ github.repository }}/commits/${{ github.sha }}/pulls
+        run: |
+          curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$PULLS_URL" \
+            | python3 -c 'import json, sys; sys.exit(not any(p.get("merged_at") and p["base"]["ref"] == "main" for p in json.load(sys.stdin)))' \
+            || { echo "This commit reached main without a merged pull request: not deployed."; exit 1; }
       # Pinned to a commit: this job runs with sudo on your Pi.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

@@ -1,0 +1,45 @@
+#!/usr/bin/env bash
+# `main` and `develop` change only through pull requests. This stops a direct push to either.
+# Turn it on once per clone:  git config core.hooksPath .githooks
+#
+# One push to `main` goes through: publishing to the public upstream the very commit that
+# origin/main already has, which is a commit that was merged and deployed.
+set -euo pipefail
+
+remote_url=${2:-}
+here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck disable=SC1091
+source "$here/../cicd/upstream.env"
+
+# git@github.com:me/repo.git and https://github.com/me/repo are the same repo.
+normalize() {
+  local url=${1%/}
+  url=${url%.git}
+  url=${url/#git@github.com:/https://github.com/}
+  url=${url/#ssh:\/\/git@github.com\//https://github.com/}
+  printf '%s' "$url" | tr '[:upper:]' '[:lower:]'
+}
+
+to_upstream=no
+if [[ $(normalize "$remote_url") == $(normalize "$UPSTREAM_REPO_URL") ]]; then
+  to_upstream=yes
+fi
+
+while read -r _ local_sha remote_ref _; do
+  branch=${remote_ref#refs/heads/}
+  case $remote_ref in
+    refs/heads/main)
+      if [[ $to_upstream == yes ]]; then
+        merged=$(git rev-parse --quiet --verify refs/remotes/origin/main || true)
+        [[ -n $merged && $local_sha == "$merged" ]] && continue
+        echo "Push to upstream main stopped: only the commit on origin/main is published (git fetch origin)." >&2
+        exit 1
+      fi
+      ;;
+    refs/heads/develop) ;;
+    *) continue ;;
+  esac
+  echo "Push to $branch stopped: it changes only through a pull request." >&2
+  echo "Push your branch and open one: git push -u origin HEAD && gh pr create" >&2
+  exit 1
+done
