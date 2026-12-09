@@ -2,7 +2,7 @@ name: Tests
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
 
 concurrency:
@@ -34,6 +34,6 @@ jobs:
       - name: mypy
         run: uv run --no-sync mypy
       - name: shellcheck
-        run: git ls-files -z '*.sh' | xargs -0 uv run --no-sync shellcheck
+        run: git ls-files -z '*.sh' '.githooks/*' | xargs -0 uv run --no-sync shellcheck
       - name: unittest
         run: uv run --no-sync python -m unittest

@@ -1,13 +1,13 @@
 # Tests
 
-Every push to `main` and every pull request runs these checks on a GitHub-hosted runner ([workflow](../.github/workflows/tests.yml)). A pull request never runs on anyone's Pi.
+Every pull request and every push to `main` or `develop` runs these checks on a GitHub-hosted runner ([workflow](../.github/workflows/tests.yml)). A pull request never runs on anyone's Pi.
 
 | Check | What it looks at |
 | --- | --- |
 | `unittest` | The tests in this folder. Standard library only. |
 | `ruff` | Python lint and formatting. |
 | `mypy` | Python types, strict. |
-| `shellcheck` | Every `*.sh` in the repo. |
+| `shellcheck` | Every `*.sh` in the repo and the git hooks. |
 
 ## Run them
 
@@ -24,7 +24,7 @@ uv sync
 uv run ruff check .
 uv run ruff format --check .
 uv run mypy
-git ls-files -z '*.sh' | xargs -0 uv run shellcheck
+git ls-files -z '*.sh' '.githooks/*' | xargs -0 uv run shellcheck
 uv run python -m unittest
 ```
 
@@ -36,6 +36,7 @@ uv run python -m unittest
 | --- | --- |
 | `__init__.py` | Makes each `apps/<name>/src` importable, so a test can `import bot`. |
 | `test_repo.py` | The shape the Pi relies on: scripts parse and are executable, every bot command has a valid name and a description, every app has an `app.conf` that is safe to source as root. |
+| `test_branch_flow.py` | The two brakes that keep `main` behind pull requests: the `pre-push` hook, run against a throwaway repo, and the check at the top of the deploy job. |
 | `test_bot.py` | The Telegram bot: only the owner's chat is answered, a message can only pick a script by name and nothing of its text reaches a process, scripts outside the folder are refused, and a failed poll or reply never stops the bot. |
 | `wifi_sim.py` | A fake NetworkManager with a fake clock. It runs the real wifi-fallback loop through hours of outages in milliseconds. |
 | `test_wifi_fallback_scenarios.py` | Whole situations on that simulator: a deploy, an outage past the router, a power cut, a new place, a wrong password. A WiFi link that is up is never torn down, and the AP is never a dead end. |
