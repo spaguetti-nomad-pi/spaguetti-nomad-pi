@@ -3,7 +3,7 @@
 GitHub never SSHs into your Pi. The Pi runs a small agent (self-hosted runner) that **pulls** jobs. That works on any home Wi-Fi, no public IP.
 
 ```
-you  --push-->  your private copy (GitHub)
+you  --pull request merged into main-->  your private copy (GitHub)
                     |
                     | job waiting for a runner labeled "raspi"
                     v
@@ -40,7 +40,7 @@ git remote add origin git@github.com:<you>/<your-private-repo>.git
 git push -u origin main
 ```
 
-That push queues the first deploy. It starts when the runner from step 4 comes online.
+That push queues the first deploy. It waits for the runner from step 4 and then stops on its own: the commit did not come from a pull request. Step 5 runs the first deploy by hand.
 
 ## 2. Get a registration token
 
@@ -83,16 +83,41 @@ In GitHub, **Settings → Actions → Runners**, the runner should show **Idle**
 
 ## 5. Deploy
 
-Push to `main` on **your private copy** (or **Actions → Deploy → Run workflow**). The Pi must be on and online.
+The first time, start it by hand: **Actions → Deploy → Run workflow**, on `main`. The Pi must be on and online. After that, every pull request merged into `main` deploys.
 
 The deploy **mirrors** the repo into `DEPLOY_DIR`. Anything in that folder that is not in the repo is deleted, hand edits included. Only the gitignored `.env` files are kept. Do not leave notes or local changes there.
 
-Pull new code from upstream:
+## 6. Branches
+
+`main` is what runs on the Pi. Nothing is pushed to it directly.
+
+```
+your branch  --PR-->  develop  --PR-->  main  -->  deploy
+```
+
+1. Create `develop` from `main` and make it the default branch (**Settings → General**), so new branches and pull requests start there.
+2. Work on a short branch cut from `develop` and open a pull request back to it. Merge when the tests pass. Nothing is deployed.
+3. When `develop` is ready for the Pi, open a pull request from `develop` to `main` and merge it with a merge commit, not a squash: `main` and `develop` keep the same history. That merge deploys.
+4. An urgent fix goes on a branch cut from `main`, with a pull request to `main` and then one from `main` back to `develop`.
+
+A free GitHub plan cannot protect a branch of a private repo, so two brakes stand in for that:
+
+- **On your computer**, a hook stops a push to `main` or `develop`. Turn it on once per clone:
+
+  ```bash
+  git config core.hooksPath .githooks
+  ```
+
+- **On the Pi**, the deploy job first asks GitHub whether the commit came from a pull request merged into `main`. If it did not, nothing is deployed. A run started by hand skips the question; that is how the first deploy and a re-deploy work.
+
+Pull new code from upstream the same way, through a pull request:
 
 ```bash
 git fetch upstream
+git switch -c update-from-upstream origin/develop
 git merge upstream/main
-git push origin main
+git push -u origin HEAD
+gh pr create --base develop
 ```
 
 ## Moving the runner to another repo
