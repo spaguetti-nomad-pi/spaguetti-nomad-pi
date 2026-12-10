@@ -1,13 +1,22 @@
 # Tests
 
-Every pull request and every push to `main` or `develop` runs these checks on a GitHub-hosted runner ([workflow](../.github/workflows/tests.yml)). A pull request never runs on anyone's Pi.
+The same checks run in three places ([workflow](../.github/workflows/tests.yml)):
+
+| Where | When |
+| --- | --- |
+| A GitHub-hosted runner | Everything on the public repo. On your private copy, a pull request to `main` and a run started by hand. |
+| The runner on your Pi | On your private copy, a pull request to `develop` and each merge into it. It uses no Actions minutes. |
+| The deploy, on your Pi | A merge into `main`. The tests run before anything is installed; if they fail, the Pi keeps what it had. |
+
+A pull request to the public repo never runs on anyone's Pi. If your Pi is off, run the checks on GitHub instead: `gh workflow run tests.yml --ref <branch>`.
 
 | Check | What it looks at |
 | --- | --- |
 | `unittest` | The tests in this folder. Standard library only. |
 | `ruff` | Python lint and formatting. |
 | `mypy` | Python types, strict. |
-| `shellcheck` | Every `*.sh` in the repo and the git hooks. |
+| `shellcheck` | Every `*.sh` in the repo and the git hooks. Not on the Pi: the package has no build for it. |
+| `coverage` | How much of the Python code the tests run. A report, with no minimum. |
 
 ## Run them
 
@@ -28,7 +37,7 @@ git ls-files -z '*.sh' '.githooks/*' | xargs -0 uv run shellcheck
 uv run python -m unittest
 ```
 
-`uv run ruff format .` fixes the formatting for you. None of these tools is installed on the Pi.
+`uv run ruff format .` fixes the formatting for you. The apps on the Pi need none of these tools; when the checks run there, the tools live in the runner's work folder.
 
 ## What is here
 
@@ -37,6 +46,7 @@ uv run python -m unittest
 | `__init__.py` | Makes each `apps/<name>/src` importable, so a test can `import bot`. |
 | `test_repo.py` | The shape the Pi relies on: scripts parse and are executable, every bot command has a valid name and a description, every app has an `app.conf` that is safe to source as root. |
 | `test_branch_flow.py` | The two brakes that keep `main` behind pull requests: the `pre-push` hook, run against a throwaway repo, and the check at the top of the deploy job. |
+| `test_ci.py` | Where each job runs, so that nothing public can reach a Pi. The deploy script, run with stand-ins for every command: it tests first and touches nothing if the tests fail. The docs-only check, in a throwaway repo. |
 | `test_bot.py` | The Telegram bot: only the owner's chat is answered, a message can only pick a script by name and nothing of its text reaches a process, scripts outside the folder are refused, and a failed poll or reply never stops the bot. |
 | `wifi_sim.py` | A fake NetworkManager with a fake clock. It runs the real wifi-fallback loop through hours of outages in milliseconds. |
 | `test_wifi_fallback_scenarios.py` | Whole situations on that simulator: a deploy, an outage past the router, a power cut, a new place, a wrong password. A WiFi link that is up is never torn down, and the AP is never a dead end. |

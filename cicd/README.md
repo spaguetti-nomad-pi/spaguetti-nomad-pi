@@ -10,7 +10,7 @@ you  --pull request merged into main-->  your private copy (GitHub)
               your Pi (runner already connected)
                     |
                     v
-         sync repo to DEPLOY_DIR + apps install/up
+         run the tests, sync repo to DEPLOY_DIR, apps install/up
 ```
 
 Each person deploys from **their own private copy** to **their own Pi**. Do not add a runner on the upstream repo ([spaguetti-nomad-pi/spaguetti-nomad-pi](https://github.com/spaguetti-nomad-pi/spaguetti-nomad-pi)).
@@ -66,7 +66,7 @@ Set `REPO_URL` to your private copy:
 # cicd/deploy.env
 DEPLOY_DIR=$HOME/spaguetti-nomad-pi
 REPO_URL=https://github.com/<you>/<your-private-repo>
-RUNNER_LABEL=raspi             # must match .github/workflows/deploy.yml
+RUNNER_LABEL=raspi             # must match the workflows in .github/workflows/
 ```
 
 Do not put SSH host, user, or passwords here. The Pi already has the code; the runner just updates that folder.
@@ -85,6 +85,8 @@ In GitHub, **Settings → Actions → Runners**, the runner should show **Idle**
 
 The first time, start it by hand: **Actions → Deploy → Run workflow**, on `main`. The Pi must be on and online. After that, every pull request merged into `main` deploys.
 
+The deploy first runs the tests on the Pi, from the code it just fetched. If one fails, it stops there and the Pi keeps the version it had. A merge that only changes docs (`*.md`, `docs/`) is not deployed at all; a run started by hand always is.
+
 The deploy **mirrors** the repo into `DEPLOY_DIR`. Anything in that folder that is not in the repo is deleted, hand edits included. Only the gitignored `.env` files are kept. Do not leave notes or local changes there.
 
 ## 6. Branches
@@ -96,8 +98,8 @@ your branch  --PR-->  develop  --PR-->  main  -->  deploy
 ```
 
 1. Create `develop` from `main` and make it the default branch (**Settings → General**), so new branches and pull requests start there.
-2. Work on a short branch cut from `develop` and open a pull request back to it. Merge when the tests pass. Nothing is deployed.
-3. When `develop` is ready for the Pi, open a pull request from `develop` to `main` and merge it with a merge commit, not a squash: `main` and `develop` keep the same history. That merge deploys.
+2. Work on a short branch cut from `develop` and open a pull request back to it. The checks run on your Pi's runner, so they use no Actions minutes. Merge when they pass. Nothing is deployed.
+3. When `develop` is ready for the Pi, open a pull request from `develop` to `main`. This time the checks run on a GitHub-hosted runner, a second machine with a clean install. Merge it with a merge commit, not a squash: `main` and `develop` keep the same history. That merge deploys.
 4. An urgent fix goes on a branch cut from `main`, with a pull request to `main` and then one from `main` back to `develop`.
 
 A free GitHub plan cannot protect a branch of a private repo, so two brakes stand in for that:
