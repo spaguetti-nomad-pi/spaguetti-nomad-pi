@@ -368,7 +368,7 @@ dev = [
     { name = "coverage" },
     { name = "mypy" },
     { name = "ruff" },
-    { name = "shellcheck-py" },
+    { name = "shellcheck-py", marker = "platform_machine == 'x86_64' or sys_platform != 'linux'" },
 ]
 
 [package.metadata]
@@ -378,7 +378,7 @@ dev = [
     { name = "coverage", specifier = "==7.18.0" },
     { name = "mypy", specifier = "==2.4.1" },
     { name = "ruff", specifier = "==0.17.6" },
-    { name = "shellcheck-py", specifier = "==0.11.0.1" },
+    { name = "shellcheck-py", marker = "platform_machine == 'x86_64' or sys_platform != 'linux'", specifier = "==0.11.0.1" },
 ]
 
 [[package]]

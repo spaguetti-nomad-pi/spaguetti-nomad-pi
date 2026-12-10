@@ -1,12 +1,19 @@
 name: Tests
 
+# Where the checks run:
+# - Upstream is public: always on a GitHub-hosted runner. A stranger's pull request never runs on a Pi.
+# - Your private copy: a pull request to develop, and each merge into develop, run on your Pi's
+#   runner, which uses no Actions minutes. A pull request to main, or a run started by hand, uses
+#   a GitHub-hosted runner.
+# - A merge into main is not tested here: the deploy runs the tests on the Pi before it installs.
 on:
   push:
     branches: [main, develop]
   pull_request:
+  workflow_dispatch:
 
 concurrency:
-  group: tests-${{ github.ref }}
+  group: tests-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -14,9 +21,9 @@ permissions:
 
 jobs:
   tests:
-    # GitHub-hosted on purpose: a pull request never runs on anyone's Pi.
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    if: github.repository == 'spaguetti-nomad-pi/spaguetti-nomad-pi' || github.event_name != 'push' || github.ref == 'refs/heads/develop'
+    runs-on: ${{ (github.repository == 'spaguetti-nomad-pi/spaguetti-nomad-pi' || github.event_name == 'workflow_dispatch' || github.base_ref == 'main') && 'ubuntu-latest' || fromJSON('["self-hosted", "raspi"]') }}
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -34,6 +41,10 @@ jobs:
       - name: mypy
         run: uv run --no-sync mypy
       - name: shellcheck
+        # The package has no build for the Pi. It runs before anything reaches main.
+        if: runner.environment == 'github-hosted'
         run: git ls-files -z '*.sh' '.githooks/*' | xargs -0 uv run --no-sync shellcheck
       - name: unittest
-        run: uv run --no-sync python -m unittest
+        run: uv run --no-sync coverage run -m unittest
+      - name: coverage
+        run: uv run --no-sync coverage report
