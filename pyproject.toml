@@ -1,4 +1,4 @@
-# Development tools only. Nothing here is installed on the Pi: the apps use the Python standard
+# Development tools only. The apps on the Pi need none of this: they use the Python standard
 # library, and the tests run there with plain `python3 -m unittest`. See tests/README.md.
 
 [project]
@@ -9,7 +9,13 @@ requires-python = ">=3.13"  # what Raspberry Pi OS (trixie) ships
 dependencies = []
 
 [dependency-groups]
-dev = ["ruff==0.17.6", "mypy==2.4.1", "coverage==7.18.0", "shellcheck-py==0.11.0.1"]
+dev = [
+  "ruff==0.17.6",
+  "mypy==2.4.1",
+  "coverage==7.18.0",
+  # No build for Linux on ARM, which is the Pi: shellcheck runs on the other machines.
+  "shellcheck-py==0.11.0.1; sys_platform != 'linux' or platform_machine == 'x86_64'",
+]
 
 [tool.uv]
 package = false  # run from the checkout, never installed
